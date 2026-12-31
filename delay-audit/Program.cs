@@ -16,7 +16,7 @@ if(args.Length>2 && args[2]=="signatures")
 }
 var sites = new List<Site>();
 foreach (var type in module.Types.Where(t => t.Name == "CardActionBase" || t.Name.StartsWith("Card_", StringComparison.Ordinal) ||
-    t.Name is "BattleCharacter" or "BattleExecuter" or "FateStrategyFunctions" or "XianMoStrategyFunctions" or "KeYinCardFunctions"))
+    t.Name is "BattleCharacter" or "BattleExecuter" or "FateStrategyFunctions" or "XianMoStrategyFunctions" or "KeYinCardFunctions" or "ZhaoShiAffixFunctions"))
 foreach (var entry in type.Methods)
 {
     if ((type.Name is "BattleExecuter" or "BattleCharacter") && entry.IsStatic) continue;
@@ -25,9 +25,9 @@ foreach (var entry in type.Methods)
     if (type.Name is "FateStrategyFunctions" or "XianMoStrategyFunctions" && entry.Name == "OnBattleStart") continue;
     if (type.Name == "KeYinCardFunctions" && entry.Name is "OnBattleStartKeYin" or "OnBattleStartKeYinCardFunction") continue;
     var ownerType = type.Name is "BattleExecuter" or "BattleCharacter" ? type.Name : null;
-    var parameter = ownerType == null ? entry.Parameters.FirstOrDefault(p => p.ParameterType.FullName == "BattleCharacter") : null;
+    var parameter = ownerType == null ? entry.Parameters.FirstOrDefault(p => p.ParameterType.FullName is "BattleCharacter" or "CardExecutionContext") : null;
     if (ownerType == null && parameter == null) continue;
-    ownerType ??= "BattleCharacter";
+    ownerType ??= parameter!.ParameterType.FullName;
     var method = entry;
     var asyncAttr = entry.CustomAttributes.SingleOrDefault(a => a.AttributeType.FullName == "System.Runtime.CompilerServices.AsyncStateMachineAttribute");
     if (asyncAttr != null)
@@ -66,11 +66,17 @@ foreach(var group in groups)
 File.WriteAllText(args[1],JsonSerializer.Serialize(new {total=sites.Count,methods=groups.Length,safeSites,collisionSites,dynamicSites,rows},new JsonSerializerOptions{WriteIndented=true}));
 Console.WriteLine($"Total {sites.Count}; methods {groups.Length}; literal-only-safe {safeSites}; literal-collision {collisionSites}; dynamic {dynamicSites}");
 
-// The authored loader adapter keeps the20 colliding passive/text waits intact.
+// Keep colliding waits intact. The same integer may also name a buff or talent.
 // Only admitted presentation literals generate SDK registration calls.
 var registration=new List<string>();
-foreach(var group in groups)
+var admitted=new List<(MethodDefinition Body,int Value,Instruction[] Roots)>();
+// A second SDK rewrite can also see the slot operand emitted by the
+// first one. Install single-value bodies first, then the largest value in
+// each multi-value body. Later literals must be below its first slot even
+// if another mod already allocated some slots.
+foreach(var group in groups.OrderBy(g=>g.Select(s=>Constant(s.Producer)).Distinct().Count()>1))
 {
+    int firstSlot=registration.Count;
     var entry=group.First().Entry;
     if(entry.DeclaringType.Name=="BattleCharacter" && entry.Name=="Attack")continue;
     if(entry.ReturnType.FullName=="System.Void" && entry.Name.StartsWith("<",StringComparison.Ordinal))
@@ -86,7 +92,7 @@ foreach(var group in groups)
         continue;
     }
     var roots=group.Select(s=>s.Producer).Where(i=>i!=null).ToHashSet();
-    foreach(int value in group.Select(s=>Constant(s.Producer)).Where(v=>v.HasValue).Select(v=>v!.Value).Distinct().Order())
+    foreach(int value in group.Select(s=>Constant(s.Producer)).Where(v=>v.HasValue).Select(v=>v!.Value).Distinct().OrderByDescending(v=>v))
     {
         if(entry.DeclaringType.Name=="BattleExecuter" && entry.Name=="Execute" && value is 1500 or 1800)continue;
         if(group.Key.Body.Instructions.Any(i=>Constant(i)==value&&!roots.Contains(i)))continue;
@@ -94,46 +100,56 @@ foreach(var group in groups)
         if(target!=group.Key)throw new InvalidDataException("SDK cannot locate admitted native delay body: "+entry.FullName);
         var same=entry.DeclaringType.Methods.Where(m=>m.Name==entry.Name&&m.Parameters.Count==entry.Parameters.Count).ToArray();
         if(same.Length!=1)throw new InvalidDataException("Ambiguous SDK constant method "+entry.FullName);
+        if(registration.Count>firstSlot && value>=firstSlot)
+            throw new InvalidDataException("A previous SDK slot could match a delay literal: "+entry.FullName);
+        admitted.Add((target,value,group.Where(s=>Constant(s.Producer)==value).Select(s=>s.Producer!).ToArray()));
         registration.Add($"            result[{registration.Count}] = hooks.OverrideConstant(\"{entry.DeclaringType.FullName}\", \"{entry.Name}\", {entry.Parameters.Count}, {value}, null);");
     }
 }
+// Exercise the SDK's actual rewriter at build time. No copy of its algorithm.
+var get = new MethodReference("Get",module.TypeSystem.Int32,
+    new TypeReference("Yx.ModSdk.Hooks","ConstOverrides",module,module.TypeSystem.CoreLibrary));
+get.Parameters.Add(new ParameterDefinition(module.TypeSystem.Int32));
+get.Parameters.Add(new ParameterDefinition(module.TypeSystem.Int32));
+// Use the actual registration order on this private, in-memory module. A
+// field hint cannot isolate buff IDs now that a manager getter precedes them.
+int verified=0;
+for(int slot=0; slot<admitted.Count; slot++)
+{
+    var (body,value,roots)=admitted[slot];
+    // These diagnostic slots are never executed. Keep them outside the delay
+    // domain, or a repeat probe could match its own injected slot operand.
+    int probe=int.MinValue+slot;
+    int hits=Yx.Shared.ConstRewriter.Apply(body,value,null,probe,get);
+    if(hits!=roots.Length || roots.Any(i=>Constant(i.Next)!=probe || i.Next.Next?.Operand!=get))
+        throw new InvalidDataException($"SDK changed wrong literal {body.FullName}:{value} ({hits}/{roots.Length})");
+    verified+=hits;
+}
+foreach(var (body,value,_) in admitted)
+    if(Yx.Shared.ConstRewriter.Apply(body,value,null,0,get)!=0)
+        throw new InvalidDataException($"Repeat SDK registration was not idempotent: {body.FullName}:{value}");
+Console.WriteLine($"Actual SDK verified {verified} delay literals; repeat 0");
+
 string output=Path.Combine(Path.GetDirectoryName(args[1])!,"..","generated","FinisherDelays.cs");
 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
 File.WriteAllText(output,"// Generated from exact native Delay argument producers by delay-audit.\nusing System;\nusing Yx.ModSdk.Hooks;\nnamespace YxpDefeatFinishers {\n    internal static class FinisherDelays {\n        internal static ConstOverride[] Install(ModHooks hooks) {\n            var result = new ConstOverride["+registration.Count+"];\n"+string.Join("\n",registration)+"\n            for (int i=0;i<result.Length;i++) if (!result[i].Applied) throw new InvalidOperationException(\"Required native presentation delay unavailable: \" + result[i].Report.Describe());\n            return result;\n        }\n    }\n}\n");
 Console.WriteLine("Generated supported delay registrations: "+registration.Count);
 if(args.Length>2 && args[2]=="generate-only") return;
 
-// Exercise the SDK's actual rewriter at build time. No copy of its algorithm.
-var get = new MethodReference("Get",module.TypeSystem.Int32,
-    new TypeReference("Yx.ModSdk.Hooks","ConstOverrides",module,module.TypeSystem.CoreLibrary));
-get.Parameters.Add(new ParameterDefinition(module.TypeSystem.Int32));
-get.Parameters.Add(new ParameterDefinition(module.TypeSystem.Int32));
-var expected = new[]{("BattleExecuter","Execute",100,"firstCharacter",2,3),
-    ("BattleExecuter","Execute",500,"firstCharacter",2,3),
-    ("CardActionBase","OnBeforeExecuted",200,"src",3,14)};
-int slot=0;
-foreach(var (owner,name,value,hint,expectedIdentity,expectedDelay) in expected)
+// Keep independent regression checks for the shared integer literals. No
+// call to ConstOverrides.Get may have been inserted on *any* such value.
+foreach(var (owner,name,value,expectedIdentity,expectedDelay) in new[]{
+    ("BattleExecuter","Execute",100,2,3),
+    ("BattleExecuter","Execute",500,2,3),
+    ("CardActionBase","OnBeforeExecuted",200,3,14)})
 {
     var group=groups.Single(g=>g.First().Entry.DeclaringType.Name==owner && g.First().Entry.Name==name);
-    var method=group.Key;
-    var delayRoots=group.Where(s=>Constant(s.Producer)==value).Select(s=>s.Producer!).ToHashSet();
-    var original=method.Body.Instructions.Where(i=>Constant(i)==value).ToArray();
-    int identitySlot=slot++,delaySlot=slot++;
-    int identity=Yx.Shared.ConstRewriter.Apply(method,value,hint,identitySlot,get);
-    int delay=Yx.Shared.ConstRewriter.Apply(method,value,null,delaySlot,get);
-    if(identity!=expectedIdentity || delay!=expectedDelay)
-        throw new InvalidDataException($"SDK override set mismatch {owner}.{name}:{value}: {identity}/{delay}");
-    foreach(var ins in original)
-    {
-        int wanted=delayRoots.Contains(ins)?delaySlot:identitySlot;
-        if(Constant(ins.Next)!=wanted || ins.Next.Next?.Operand!=get)
-            throw new InvalidDataException($"SDK changed wrong literal {owner}.{name}:{ins.Offset}");
-    }
-    // Re-registering either selector must not stack another lookup on literals.
-    if(Yx.Shared.ConstRewriter.Apply(method,value,hint,identitySlot,get)!=0 ||
-        Yx.Shared.ConstRewriter.Apply(method,value,null,delaySlot,get)!=0)
-        throw new InvalidDataException("SDK constant registration is not idempotent");
-    Console.WriteLine($"Actual SDK verified {owner}.{name} value{value}: identity {identity}; delay-only {delay}; repeat 0");
+    var roots=group.Where(s=>Constant(s.Producer)==value).Select(s=>s.Producer!).ToHashSet();
+    var all=group.Key.Body.Instructions.Where(i=>Constant(i)==value).ToArray();
+    if(roots.Count!=expectedDelay || all.Length!=expectedIdentity+expectedDelay ||
+        all.Any(i=>i.Next?.Next?.Operand==get))
+        throw new InvalidDataException($"Shared literal changed: {owner}.{name}:{value}");
+    Console.WriteLine($"Preserved {owner}.{name} value{value}: identity {expectedIdentity}; delays {expectedDelay}");
 }
 
 static int? Constant(Instruction? i)=>i?.OpCode.Code switch {
