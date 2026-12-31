@@ -1,44 +1,39 @@
 # 构建说明 / Building
 
-公开源码包含加载器入口、回调式播放流程、动作和时间表、素材编码器、构建检查及打包脚本。它不包含可直接重建游戏资源的完整输入。
+公开源码包含加载器入口、回调式播放流程、动作和时间表、素材编码器、构建检查及打包脚本。它不包含可直接重建游戏资源的完整输入。发布构建固定编译器源码路径；从干净源码归档重建后比较 DLL 字节。
 
 ## 所需环境
 
 - Python 3.10+ 与 UnityPy、.NET SDK 9（编译器产生 C# 7.3 / 游戏框架兼容的插件）。
-- [官方 SDK](https://github.com/Airexplosion/yixianpai-mod-sdk)，当前编译／checker 工具使用提交 `636a3d71cf91f67e164e221c0ee0a236ec1b9ae1`。运行验证另使用官方 Windows 加载器 v1.0.1 安装包中的 SDK DLL，不能用源码提交代替实际运行 DLL 的摘要。SDK 工具需要 .NET 8 或以上；构建脚本允许使用较新的运行时。
-- 独立的 YXP 开发工作区，提供当前游戏原始引用、离线战斗计算器生成器及经检查的十一份素材。使用自己的合法游戏副本。上述输入不随本仓库分发。
+- [官方 SDK](https://github.com/Airexplosion/yixianpai-mod-sdk)，便携 checker 工具使用提交 `b49e391effeba3ed96bd73cd0e1b536bb7fc7f4e`（SDK 1.0.2）。编译和运行使用官方 MOD Manager 1.1.1 安装包中的两个 SDK DLL，不能用 SDK 仓库版本代替运行 DLL 的摘要。SDK 工具需要 .NET 8 或以上；构建脚本允许使用较新的运行时。
+- 独立的 YXP 开发工作区，提供当前游戏原始引用、共享 oracle 依赖、经核对的规则描述模板及十一份素材。使用自己的合法游戏副本。上述输入不随本仓库分发；本版计算器生成器的作者源码在 `tools/calculator`。
 
-目前生成器仍依赖工作区内的已有原生提取流程，不能仅凭这个公开源码仓库完成首次提取。`--workspace` 必须指向具备以下布局的开发工作区：
+本仓库的 `tools/calculator` 包含本版作者编写的独立计算器生成器。原生提取和共享 oracle 依赖仍由开发工作区提供，不能仅凭这个公开仓库完成首次提取。`--workspace` 指向具有 `source/build.py` 和 `tools/calculator/prepare.py` 所声明依赖的 YXP 工作区，包括工作区标记、原始输入选择工具和 `OwnedAccumulatedText.cs` 中的已核对中文规则模板。
+
+`--game-input` 指向同一 Steam build 的原始输入目录，结构为：
 
 ```text
-runbooks/yxp/INDEX.md
-reports/yxp/retail-language-systematic-20261031/source/
-    target_config.py
-    targets.json
-    inputs/retail-<build>/
-        provenance.json
-        windows-native.json
-        authored-inputs.json
-        authored/catalog.json
-        DarkSun.HotUpdate.dll
-        managed/*.dll
-reports/yxp/defeat-finishers-20261125/
-    calculator/{prepare.py,Builder.cs,Builder.csproj}
-    generated/runtime/*.cs
-    assets/YxpFinishers/*
-reports/yxp/retail-language-gamewide-20261031/refresh-review/card-descriptions/OwnedAccumulatedText.cs
+provenance.json
+windows-native.json
+authored-inputs.json
+authored/catalog.json
+DarkSun.HotUpdate.dll
+managed/*.dll
 ```
 
-计算器生成器还使用该工作区相邻的 `yisim/tools/game_oracle_builder` 作者工具。`generated/runtime` 是本机游戏生成的输入，不是可提交到公开仓库的源码。素材摘要在 `source/emit_media.py` 中声明；构建时必须逐一匹配。v0.1.4 更新两份 WAV 和火焰 PNG 的摘要，其余八份素材不变。火焰图集仍为 1740 × 1325 像素，按 6 列 × 5 行存放 30 个 290 × 265 原生帧；音轨仍为单声道 16 位、22050 Hz PCM，屠馗 149940 个采样（6.8 秒），林小月 244755 个采样（11.1 秒）。
+生成器还使用工作区相邻的 `yisim/tools/game_oracle_builder` 中四份作者工具：`SeededChoicesRewriter.cs`、`strip_policy.json`、`seeded_rng_sites.json` 和 `OracleChoices.cs.txt`。这些依赖仍须另外提供。还需要 ilspycmd `9.1.0.7988` 的反编译程序集；位置由构建项目的 `DecompilerRoot` 指定。生成的游戏计算代码保存在被忽略的 `generated/native`，不得提交。
+
+通过 `--assets` 显式提供本版十一份 PNG/WAV，`source/emit_media.py` 会逐项核对摘要。v0.1.5 仅扩充屠馗肖像 PNG，另外十份素材与 v0.1.4 一致。火焰图集仍为 1740 × 1325 像素，按 6 列 × 5 行存放 30 个 290 × 265 原生帧；音轨仍为单声道 16 位、22050 Hz PCM，屠馗 149940 个采样（6.8 秒），林小月 244755 个采样（11.1 秒）。
 
 ```sh
 python3 source/build.py --workspace "$YXP_WORKSPACE" --sdk "$YXP_SDK" \
-  --bundles "$YXP_FINISHER_BUNDLES"
+  --game-input "$YXP_GAME_INPUT" --windows-native "$YXP_WINDOWS_NATIVE" \
+  --bundles "$YXP_FINISHER_BUNDLES" --assets "$YXP_FINISHER_ASSETS"
 ```
 
-默认输入由工作区 `targets.json` 的 `retail` 项选择，构建会通过 `target_config.py` 校验原始输入及 HotUpdate 摘要。先用工作区维护的提取流程准备当前游戏，再运行此命令。v0.1.4 针对 Steam build `26965567`；发布前必须为最终 DLL 保留本次静态检查和相应客户端的验证结果。
+默认输入由工作区 `targets.json` 的 `retail` 项选择，构建会通过 `target_config.py` 校验原始输入及 HotUpdate 摘要。先用工作区维护的提取流程准备当前游戏，再运行此命令。v0.1.5 针对 Steam build `27809384`；发布前必须为最终 DLL 保留本次静态检查和相应客户端的验证结果。
 
-`YXP_SDK` 指向官方 SDK 仓库根目录，需含 `sdk/net40` 和 `tools/yx-patch.dll`。`YXP_FINISHER_BUNDLES` 指向与输入 catalog 匹配的完整原生 AssetBundle 目录；构建只读该目录，检查当前配置的全部九种外观与 Spine 字节摘要。仅有 HotUpdate/config 的精简提取目录不够。可用 `--game-input` 指定具有上述完整文件布局的另一个已提取游戏输入目录；不同游戏版本需要重新生成计算器并验证布局和动作绑定。
+`YXP_SDK` 需含 `sdk/net40` 和 `tools/yx-patch.dll`。本次使用 Manager 1.1.1 的运行时 DLL 作为 `sdk/net40`，以及上述公开 SDK 的便携 checker 作为 `tools`；Manager 自带的 Windows 自包含工具不能直接通过 macOS dotnet 执行。`YXP_FINISHER_ASSETS` 指向本版哈希校验的十一份 PNG/WAV；新版屠馗肖像图集新增仙府上将行，768 × 768，原有两行像素不变。`YXP_FINISHER_BUNDLES` 指向与输入 catalog 匹配的完整原生 AssetBundle 目录；构建只读该目录，检查当前配置的全部十种外观与 Spine 字节摘要。仅有 HotUpdate/config 的精简提取目录不够。可用 `--game-input` 指定具有上述完整文件布局的另一个已提取游戏输入目录；不同游戏版本需要重新生成计算器并验证布局和动作绑定。
 
 构建输出是 `mod/manifest.json` 和 `mod/plugins/YxpDefeatFinishers.dll`。音频和图片按原始编码嵌入插件，通过直接字节数组读取，不依赖运行时查找资源路径。构建只在私有编译引用中公开必要的类型、字段和方法。最终插件直接访问原生成员，该引用副本不会进入 MOD。
 
@@ -46,9 +41,11 @@ python3 source/build.py --workspace "$YXP_WORKSPACE" --sdk "$YXP_SDK" \
 
 ### Steam 27809384 源码适配
 
-这一版使用游戏传入的 `CardExecutionContext`。请使用同一游戏版本的独立计算器生成器和 Windows 原生清单。构建脚本会重建延迟表。客户端测试需复核招式词缀、临时牌和转移攻击目标。旧版计算器的出牌和命中采集点不能直接沿用。编译引用工具核对出牌、效果、攻击与格挡的方法类型，并在 `reference.json` 记录对编译器开放的成员。
+[Airexplosion 的 PR #3](https://github.com/sharpobject/yxp-defeat-finishers/pull/3) 提供本版钩子、延迟及集合转换适配的基础。播放器沿用游戏传入的 `CardExecutionContext`，把攻击的实际目标单独传给伤害计算。编译引用工具核对出牌、效果、攻击与格挡的方法类型，并在 `reference.json` 记录对编译器开放的成员。
 
-SDK 1.1.1 通过方法名和参数个数确定钩子。`PlayAnimation` 有两个三参数重载，演出改在胜者的格挡入口处理。延迟生成器用 SDK 改写器逐组验证候选常量，跳过与战斗数据共用数值的位置。完整运行 `delay-audit`（省略 `generate-only`）会额外检查这版游戏中 3 组已知冲突。构建后仍需对最终插件执行本页的原生 API、外观和客户端检查。
+独立计算器同步当前游戏的 `BattleBuffManager`、临时牌恢复和招式词缀规则。初始卡牌写入实际 `cardInfo.index` 和完整 `CardItemContext`；护体条件读取 `ApplyDelta` 返回的实际变化量。仅供原生 UI 图标使用、在独立计算中没有订阅者的增益通知事件会被删除，实际增益读写保留。即使原生游戏在回放中抑制随机结果缺失的错误日志，独立计算仍会拒绝这种输入。生成缓存核对 `.cs` 文件的完整集合，降低语言版本时也删除已不在当前输入中的旧类型。
+
+Manager 1.1.1 的钩子按方法名和参数个数绑定。`PlayAnimation` 有两个三参数重载，演出改在胜者的格挡入口处理。延迟生成器用 SDK 改写器逐组验证候选常量，跳过与战斗数据共用数值的位置。完整运行 `delay-audit`（省略 `generate-only`）还会检查这版游戏中 3 组已知冲突。最终插件继续接受本页的原生 API、外观和客户端检查。
 
 公开源码中的计算器转换测试可在仓库根目录单独运行。
 
@@ -79,15 +76,17 @@ python3 -m unittest discover -s tests
 
 ## 当前实现与验证边界
 
-v0.1.4 更新全部 30 帧屠馗火焰与两份声音混音，保留 v0.1.3 的人物动作、原生手型、触发规则和伤害时间点。图集布局、音频格式及两套演出的总时长不变，无需更改媒体读取声明。游戏原有的骨骼、贴图和服装映射仍是人物动作的数据来源。
+v0.1.5 的外观检查覆盖当前十种服装／换色绑定。新增屠馗仙府上将的前段演出使用原生动作；背身结束采用完整原生姿势并保留轻微呼吸。其肖像由原生战斗网格和贴图绘制，追加为 768 × 768 肖像图集的第三行，前两行像素保持不变。另十份嵌入素材不变；人物与表情仍只使用原生贴图，两套演出总时长和伤害时间点不变。
 
-Windows 原生 API 检查必须针对最终发布 DLL 重新运行。它检查方法、字段、类型和具体泛型实例，接口／抽象方法的虚调用只证明保留的分派声明，不声称静态证明每个运行时实现或画面表现。官方 SDK checker、直接引用检查、运行时反射禁用检查和全部九种外观绑定检查仍是正常构建的一部分。
+独立计算器在当前配置上通过 84 项检查，包括触发条件、实际护体消耗、追加攻击、复活／剩余命元、练习／复盘、随机不足和输入不变性。过时的已结算记录必须拒绝选择演出；一个由当前原生游戏独立确认结果的输入副本能正常选择演出。公开的三项 Python 准备测试检查集合转换和已删除类型不再进入编译器。
 
-Recap 的已结算输入可能携带战前命元。计算器校验原始战斗结果后，调用原生命元扣除逻辑取得最终命元。播放保留 `CardActionBase.Execute` 的原生结果任务，只在其非泛型 `ExecuteEffect` 前等待演出；无需构造 Windows 没有 AOT 代码的额外泛型 completion source。屠馗必要的膝部变化使用已保留的原生 `IkConstraintTimeline`。
+这些检查不代替最终 DLL 的运行验证。Windows 原生 API 审计检查方法、字段、类型和具体泛型实例；接口／抽象方法的虚调用只证明保留了分派声明。最终 DLL 仍须通过 SDK checker、直接引用和运行时反射禁用检查。十种外观的静态绑定检查不代表本次逐一播放过全部外观。
 
-发布检查按 `FinisherMedia` 的十一项命名方法读取最终插件的编译后 RVA 字节，逐一比对已审阅 PNG/WAV 的长度、SHA-256 及完整字节；不能仅以素材生成源码的摘要证明最终 DLL 中的内容。v0.1.4 的十一项检查全部通过。该检查在开发工具中完成，游戏内仍只调用直接字节数组工厂。
+复盘的已结算输入可能保留战前命元。计算器校验原始战斗结果后，在独立状态上调用原生命元扣除逻辑取得最终命元。播放器保留 `CardActionBase.Execute` 的原生结果任务，只在非泛型 `ExecuteEffect` 前等待演出，不增加 Windows 未保留的泛型 completion source。需要调整旧服装膝部时，继续调用已保留的原生 `IkConstraintTimeline`。
 
-v0.1.4 的最终 DLL 与 ZIP 摘要、静态检查及本次实际运行结果见 README。同一最终 DLL 已在当前 Steam build `26965567` 的真实 Windows IL2CPP 游戏中，通过 macOS Whisky Wine 完成屠馗、林小月与内置 Recap 三项运行；完整演出、原生伤害／命元、结束保持、重播清理、状态栏恢复及 SDK 停用通过，三个测试进程全部退出。实际取样画面覆盖屠馗热血和林小月睡衣服装，不是全部外观覆盖。测试从保存的回放／Recap 数据启动原生战斗，不代表 Windows 系统宿主、账号登录或加载器安装界面的端到端验证。AudioSource 播放时钟和媒体字节已检查；监听器输出静音，没有新增实际声音录制或听感验收。后续版本仍需对新的最终 DLL 重做这些检查；静态检查、Mac 运行或历史版本通过均不能替代当前 Windows 可执行文件的实际运行。
+发布时按 `FinisherMedia` 的十一项命名方法读取最终插件的编译后 RVA 字节，逐一比对 PNG/WAV 的长度、SHA-256 及完整字节。仅有素材源码摘要不足以证明最终 DLL 的内容；检查在构建工具中完成，游戏内只调用直接字节数组工厂。
+
+最终 DLL／ZIP 摘要及当前游戏运行结果由 README 的发布验证记录提供。实际 Windows 可执行文件在 Wine 下运行，应明确区分于 Windows 系统宿主；保存输入调用原生战斗接口的测试，也应区分于账号登录和管理器安装界面的端到端测试。音频加载／播放时钟和媒体字节检查不等同于录音或听感检查。不得将历史版本的通过结果用于本版声明。
 
 ## 打包
 
@@ -100,4 +99,4 @@ python3 tools/pack_release.py --mod mod --sdk "$YXP_SDK" \
 
 脚本只接受 manifest 和单一插件 DLL，先核对已审计 DLL 的摘要并要求 `windows_native.pass == true`，再调用官方 `yx-patch pack`（不跳过检查），最后确认 ZIP 恰好只有这两个文件。不会包含游戏引用、生成源码、私人回放、测试日志或素材源档。
 
-The public repository contains authored implementation and preparation tools. Building still requires the documented private native-input/generator workspace and exact media inputs; this is not a self-contained game-source distribution. The build does not install or launch the game. Packaging creates a local ZIP and performs no upload.
+The public repository contains authored implementation and preparation tools. Building still requires the documented native-input/shared-oracle workspace and exact media inputs; this is not a self-contained game-source distribution. The build does not install or launch the game. Packaging creates a local ZIP and performs no upload.

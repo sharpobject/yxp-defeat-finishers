@@ -95,4 +95,7 @@ def prepare(source: Path, output: Path) -> dict:
         target.write_text(text)
         receipt[path.name] = dict(source_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
                                  output_sha256=hashlib.sha256(target.read_bytes()).hexdigest())
+    for obsolete in output.glob('*.cs'):
+        if obsolete.name not in receipt:
+            obsolete.unlink()
     return receipt

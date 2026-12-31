@@ -28,7 +28,7 @@ ASSETS = (
     ("tu-third-strike-superflash.png", "TuSuperflash", "8fb112cbc9be19adb94744cbbb91e1b684e3ea7d34f671a4fbcc87637d01ed55"),
     ("tu-third-strike-hit-sparks.png", "TuHitSparks", "5e6de89731f51d289336b34a291f129eff957238bee5b227c9afe241c5ed4f73"),
     ("lin-portrait-strip.png", "LinPortrait", "60d4e766c77b62f34ce1c7c9b51421b85d613e0fea6b464d89c0f5a5b01ec0e1"),
-    ("tu-portrait-strip.png", "TuPortrait", "6f674b248753fcee7533ccb032b68ed007c6264a04cb8f5b0dc3dbb1fbda13d1"),
+    ("tu-portrait-strip.png", "TuPortrait", "b1c53e69db83b8d2426863e8503b20fef3b8a4d331bc3bc8ec5c066d3ea971e7"),
 )
 
 PCM_SAMPLES = {"tu-raging-demon.wav": 149940, "lin-roadroller.wav": 244755}

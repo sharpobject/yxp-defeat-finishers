@@ -2,28 +2,30 @@
 
 弈仙牌双角色淘汰演出 MOD，使用 [Airexplosion 的 MOD SDK](https://github.com/Airexplosion/yixianpai-mod-sdk)。屠馗完成《Street Fighter III: 3rd Strike》风格的瞬狱杀；林小月完成时停、飞刀与压路机演出。
 
-v0.1.4 针对 Steam build `26965567`，修复屠馗火焰中残留的人形与脚部空洞，并更新屠馗和林小月的声音混音。
+v0.1.5 适配 Steam build `27809384` 与 MOD Manager `1.1.1`，更新战斗接口和独立计算器，并加入屠馗「仙府上将」外观支持。
 
 ## 触发条件
 
 - **屠馗 · 瞬狱杀**：在击杀并淘汰对手的同一回合，实际打出过「百杀破境掌」或「逍遥无影拳」。最后一击可以来自该回合的另一张牌、追击或回合结束效果。背后和背景显示红色书法「鸭」。
 - **林小月 · 时停压路机**：同一回合中，先前已完整打出的一张牌实际攻击至少两次，并在这一次出牌中清除对手至少一层「护体」；之后「万法归灵剑」的直接攻击击杀并淘汰对手。猫影追加攻击计入攻击次数。
 
-淘汰指对手不是心魔，并且因本次战败降至零或负命元。仅击败本轮但对手仍有命元时不会触发。普通回放、内置复盘和未结算练习输入都需要满足对应的出牌与淘汰条件。
+淘汰指对手不是心魔，并且因本次战败降至零或负命元。仅击败本轮但对手仍有命元时不会触发。普通回放、内置复盘和未结算练习输入都需要满足对应的出牌与淘汰条件。已结算记录还必须与当前游戏计算出的胜者、生命差、回合数和随机消耗一致；旧版本记录不再吻合时保留普通播放。
 
 两套演出替换符合条件的整个回合动画，保留原战场、左右站位、原生伤害计算和伤害飘字。林小月先前的攻击对应飞刀命中，万法归灵剑对应压路机落地。结束姿势及压路机保持到离开、跳过或重新播放该场战斗。
 
-支持屠馗两套服装及其换色、林小月三套服装及其换色，共九种外观。人物与表情仅使用游戏自带贴图；林小月没有另绘喊叫面部。音量跟随游戏音效设置。新增外观需要另行检查骨骼与动作映射。
+本版包含屠馗三套服装、林小月三套服装及相应换色，共十种外观绑定。人物与表情仅使用游戏自带贴图；林小月没有另绘喊叫面部。音量跟随游戏音效设置。新增或修改外观时，构建会要求重新检查骨骼与动作映射。
 
-## v0.1.4 更新
+## v0.1.5 更新
 
-- 修复屠馗火焰全部 30 帧中原豪鬼身体与脚部留下的空洞。每帧仍为原生 290 × 265 像素，仅使用原有颜色；修复区域以外的像素保持不变。
-- 根据街机参考调整两套声音的相对音量，包括屠馗启动、林小月时停、飞刀与命中混音。音轨长度仍分别为 6.8 秒和 11.1 秒，保持现有演出时间表。
-- 保留 v0.1.3 的角色动作、原生手型、触发条件、伤害时间点、Windows／内置 Recap／练习输入支持。人物与表情贴图没有更换。
+- 在 [Airexplosion 的兼容性贡献](https://github.com/sharpobject/yxp-defeat-finishers/pull/3) 基础上，适配新的出牌上下文、攻击目标、格挡入口和演出延迟。
+- 更新独立战斗计算：正确初始化卡牌格位和上下文，保留当前增益管理、临时牌恢复与招式词缀规则，按实际减少量记录护体消耗，并继续拒绝缺失的随机结果。
+- 屠馗「仙府上将」演出前段采用游戏原生动作；结束采用完整的原生背身姿势，并保留轻微呼吸变化。切入肖像由该外观的原生战斗网格绘制，原有两行肖像像素保持不变。
+- 另外十份嵌入素材与 v0.1.4 相同，包括两套声音和已修复的火焰。两套演出的总时长、触发规则和伤害时间点保持不变。
+- 公开本版作者编写的计算器生成器，并检查生成源码的完整文件集合，防止游戏更新后继续编译已经删除的类型。
 
 ## 安装
 
-1. 安装与当前游戏版本相容的 Airexplosion MOD 加载器／管理器。
+1. 安装与当前游戏版本相容的 Airexplosion MOD Manager；本版面向 `1.1.1`。
 2. 从本项目的 Releases 下载 MOD ZIP，在管理器中导入并启用。
 3. 完成正在进行的对局后，完整退出并重新启动游戏。
 
@@ -31,28 +33,22 @@ v0.1.4 针对 Steam build `26965567`，修复屠馗火焰中残留的人形与�
 
 ## 验证
 
-修复后的 30 帧火焰已逐帧及按相邻帧顺序检查；原生尺寸、原有调色板和修复区域以外的像素逐一核对通过。两个音轨的采样格式与长度仍与播放器声明一致，其余八份素材与 v0.1.3 相同。最终 DLL 内十一项命名素材工厂的字节与已审阅 PNG/WAV 逐字节相同。
+当前游戏配置上的独立计算器通过 84 项检查，覆盖两种触发条件、护体与追加攻击、复活、命元保留、练习与复盘输入、随机结果不足、记录不一致以及输入数据不被修改。公开的三项 Python 准备测试也通过，包含删除旧类型后不再将其送入编译器的回归检查。
 
-v0.1.4 插件 SHA-256：`7a98b87286fdafe82b7551e6e8c25d888d3dd8d181b7b5e3e61615fe4e69d1cd`（5,599,232 字节）。最终 DLL 已通过 Steam build `26965567` 的 Windows 原生 API、直接引用及运行时反射禁用检查；官方 SDK checker 报告 0 个错误、932 个警告。发布 ZIP SHA-256：`865a0608438613e1816f40017c1abe324dd92517d411a2b5e5cb32c44b7ae029`（4,569,221 字节）。
-
-上述同一 v0.1.4 DLL 已在 Steam build `26965567` 的实际 Windows IL2CPP 游戏中，使用 macOS Whisky Wine 完成屠馗、林小月和内置 Recap 三项离线运行。完整演出、原生伤害／命元、结束保持、重播清理、状态栏恢复及 SDK 停用均通过，三个测试进程全部退出，保留正在运行的玩家游戏。实际取样画面覆盖屠馗热血服装和林小月睡衣服装，检查了修复火焰、压路机及结束姿势；不代表本次逐一运行了全部外观。
-
-测试使用真实 Windows 可执行文件，但宿主是 Wine，并非 Windows 系统。测试启动器从保存的回放／Recap 数据调用原生战斗接口，不是登录账号或加载器安装界面的端到端测试。已检查 AudioSource 播放时钟及嵌入的音频字节；测试关闭了监听器输出，因此没有新增实际声音录制或听感验收。
+这些计算与源码检查不等于最终 Windows 演出验收。发布构建仍须对最终 DLL 执行 Windows 原生 API、直接引用、运行时反射禁用和 SDK 检查，并在相应游戏中验证播放。旧版本的运行记录不能替代本版验证；全部外观的静态绑定检查也不代表逐一运行过全部外观。
 
 ## 开发与素材
 
-构建所需的专有游戏输入与素材不在源码仓库中，详见 [构建说明](BUILDING.md)。素材出处及制作说明见 [致谢](CREDITS.md)。公开仓库不包含私人回放、账号数据或测试日志。
+作者编写的计算器生成器位于 `tools/calculator`。构建仍需要合法游戏副本提取的原始程序集、当前配置、共享 oracle 工具依赖和经核对的十一份素材；这些输入不随源码分发。详见 [构建说明](BUILDING.md) 和 [致谢](CREDITS.md)。公开仓库不包含私人回放、账号数据或测试日志。
 
 ## English
 
-Two elimination cinematics for Airexplosion's Yi Xian Pai mod loader. Tu Kui performs a Third Strike–inspired Raging Demon; Lin Xiaoyue performs a time-stop, knives and steamroller sequence. Both replace the entire qualifying turn, retain the actual stage, supported equipped costume and native damage text, and hold the ending until the battle is left, skipped or replayed.
+Two elimination cinematics for Airexplosion's Yi Xian Pai mod loader. Tu Kui performs a Third Strike–inspired Raging Demon; Lin Xiaoyue performs a time-stop, knives and steamroller sequence. Both replace the entire qualifying turn, retain the stage, equipped costume and native damage text, and hold the ending until the battle is left, skipped or replayed.
 
-Tu Kui must actually play Realm-Killing Palms or Carefree Shadowless Fist during the eliminating turn. Lin Xiaoyue needs an earlier completed card activation in the same turn to make at least two attacks **and** clear Guard Up, followed by Dharma Spirit Sword's direct killing attack. The defeated opponent must not be an inner demon and must lose their remaining Destiny. Extra Cat Shadow attacks count. Both characters use only the game's original costume and facial textures.
+Tu Kui must actually play Realm-Killing Palms or Carefree Shadowless Fist during the eliminating turn. Lin Xiaoyue needs an earlier completed card activation in the same turn to make at least two attacks **and** clear Guard Up, followed by Dharma Spirit Sword's direct killing attack. Extra Cat Shadow attacks count. The defeated opponent must not be an inner demon and must lose their remaining Destiny. Completed records must also match the current calculation; stale results retain ordinary playback.
 
-Version 0.1.4 targets Steam build `26965567`. It repairs the original fighter-shaped and foot-shaped gaps across all 30 Tu Kui flame frames, retaining the native 290 × 265 cell size, original colors and every pixel outside the repair region. It also updates both sound mixes while keeping the 6.8-second Tu Kui and 11.1-second Lin Xiaoyue timelines. The v0.1.3 poses, native hands, trigger rules, damage cues, Windows compatibility, Recap and practice support are retained. Character and facial textures are unchanged.
+Version 0.1.5 targets Steam build `27809384` and MOD Manager `1.1.1`. It incorporates [Airexplosion's compatibility contribution](https://github.com/sharpobject/yxp-defeat-finishers/pull/3), updates the detached calculator, and provides ten costume/recolor bindings. Tu Kui's new 仙府上将 costume uses native actions during the front-facing phases and a complete native rear pose with subtle breathing at the ending. Its portrait row is rendered from the native battle mesh; the previous two rows are unchanged. The other ten media files, including both audio tracks and the repaired flame, are identical to v0.1.4. Characters and faces use only original game textures.
 
-All 30 repaired frames and their ordered transitions have been reviewed, and the native dimensions, palette and protected pixels verified. Both audio files still match the declared PCM format and duration; the other eight media files are unchanged. All eleven named media factories in the final DLL contain the exact reviewed PNG/WAV bytes. The final v0.1.4 DLL is SHA-256 `7a98b87286fdafe82b7551e6e8c25d888d3dd8d181b7b5e3e61615fe4e69d1cd` (5,599,232 bytes). It passes the current Windows native API, direct-reference and no-runtime-reflection audits; the official SDK checker reports 0 errors and 932 warnings. The release ZIP is SHA-256 `865a0608438613e1816f40017c1abe324dd92517d411a2b5e5cb32c44b7ae029` (4,569,221 bytes).
+The current detached calculator passes 84 checks; all three public preparation tests pass. These results do not establish final Windows animation acceptance. Final DLL audits and current-game playback must be reported separately; historical runs and static costume checks do not establish that every costume was played in this release.
 
-This exact v0.1.4 DLL passed three offline runs in the actual Windows IL2CPP game, Steam build `26965567`, under Whisky Wine on macOS: Tu Kui, Lin Xiaoyue and Recap. Full movies, native damage/Destiny, held endings, replay cleanup, status-bar restoration and SDK disable passed; all test processes exited while preserving active player games. Reviewed native samples cover Tu Kui’s Hot Blood costume and Lin Xiaoyue’s hooded costume, including the repaired flame and roller ending. This is Windows-executable testing under Wine, not a Windows OS host or every-costume run. The private startup invokes native battle APIs with saved replay/Recap data, rather than testing account login or the loader installer UI. AudioSource clocks and exact embedded audio bytes were checked; the harness muted output, so no new audible recording or listening acceptance is claimed.
-
-Import the release ZIP through the mod manager, enable it, then restart after finishing any active game. Do not enable it alongside an integrated mod that already contains these finishers.
+Import the release ZIP through the mod manager, enable it, then restart after finishing any active game. Do not enable it alongside an integrated mod that already contains these finishers. See [BUILDING.md](BUILDING.md) for the public generator and required external inputs.

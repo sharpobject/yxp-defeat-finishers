@@ -45,6 +45,8 @@ def main():
     parser.add_argument('--bundles', type=Path, default=Path(os.environ['YXP_FINISHER_BUNDLES']) if 'YXP_FINISHER_BUNDLES' in os.environ else None,
                         help='Complete native bundle directory for the prepared catalog; read only')
     parser.add_argument('--sdk', type=Path, default=REPORT / 'sdk')
+    parser.add_argument('--assets', type=Path,
+                        help='Reviewed PNG/WAV inputs; defaults to the workspace finisher assets')
     parser.add_argument('--windows-native', type=Path,
                         help='Verified Windows metadata manifest; defaults to windows-native.json in the selected game input')
     args = parser.parse_args()
@@ -91,13 +93,14 @@ def main():
     rig_receipt = dict(catalog_sha256=digest(catalog), validator_sha256=digest(validator), rigs=rigs,
                        bundle_sha256={row['bundle']:digest(row['bundle']) for row in rigs})
     (proof / 'authored-rigs.json').write_text(json.dumps(rig_receipt, indent=2) + '\n')
-    # Reuse the current source-bound native calculator generator. It checks all
-    # input/output hashes before admitting its cached detached calculation.
-    spec = importlib.util.spec_from_file_location('native_calculator_prepare', OLD / 'calculator/prepare.py')
+    # The release includes the authored generator; only its game/config inputs
+    # and shared oracle preparation dependencies come from the private workspace.
+    spec = importlib.util.spec_from_file_location('native_calculator_prepare', REPORT / 'tools/calculator/prepare.py')
     native = importlib.util.module_from_spec(spec); spec.loader.exec_module(native)
-    native.prepare(hot, managed)
-    calc = prepare_calculator(OLD / 'generated/runtime', generated / 'calculator')
-    media = emit(OLD / 'assets/YxpFinishers', generated / 'FinisherMedia.g.cs')
+    native_output = generated / 'native'
+    native.prepare(hot, managed, workspace, native_output)
+    calc = prepare_calculator(native_output / 'runtime', generated / 'calculator')
+    media = emit((args.assets or OLD / 'assets/YxpFinishers').resolve(), generated / 'FinisherMedia.g.cs')
     def authored(name):
         local = HERE / name
         return local if local.is_file() else RETAIL / 'patcher' / name
@@ -131,7 +134,8 @@ def main():
     candidate = build / 'candidate/plugins/YxpDefeatFinishers.dll'
     shutil.copyfile(HERE / 'manifest.json', build / 'candidate/manifest.json')
     csc_args = ['-nologo', '-nostdlib+', '-target:library', '-langversion:7.3', '-optimize+', '-deterministic+',
-                '-debug-', '-nowarn:0169,0219,0649,0162', '-out:' + str(candidate)]
+                '-debug-', '-pathmap:' + str(REPORT) + '=/src,' + str(workspace) + '=/workspace',
+                '-nowarn:0169,0219,0649,0162', '-out:' + str(candidate)]
     csc_args += ['-r:' + str(path) for path in refs] + [str(path) for path in sources]
     response = build / 'compile.rsp'; response.write_text('\n'.join('"' + value + '"' for value in csc_args) + '\n')
     sdk_list = subprocess.check_output(['dotnet', '--list-sdks'], text=True).strip().splitlines()
