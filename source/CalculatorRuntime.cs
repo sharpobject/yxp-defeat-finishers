@@ -51,8 +51,15 @@ namespace YxpFinisherCalc
             activeCard = action;
             activeSource = source;
             activeTarget = target;
-            cardStartAttackCount = source.GetBuffValue(BuffType.ZhanDouGongJiJiShu);
+            cardStartAttackCount = AttackCount(source);
             cardConsumedGuard = false;
+        }
+
+        private static int AttackCount(BattleCharacter source)
+        {
+            int count;
+            source.battleTempData.buffs.TryGetValue((int)BuffType.ZhanDouGongJiJiShu, out count);
+            return count;
         }
 
         public void GuardConsumed(BattleCharacter target)
@@ -69,7 +76,7 @@ namespace YxpFinisherCalc
             // Reading its difference includes extra attacks from Cat Shadow and
             // repeated effects, without counting reflected/direct passive damage.
             if (activeCard == action && source == activeSource && cardConsumedGuard &&
-                source.GetBuffValue(BuffType.ZhanDouGongJiJiShu) - cardStartAttackCount >= 2)
+                AttackCount(source) - cardStartAttackCount >= 2)
                 priorCardQualified = true;
             if (activeCard == action && source == activeSource &&
                 source.battleTempData.playerData.publicData.characterId == 4000002)

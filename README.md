@@ -2,29 +2,30 @@
 
 弈仙牌双角色淘汰演出 MOD，使用 [Airexplosion 的 MOD SDK](https://github.com/Airexplosion/yixianpai-mod-sdk)。屠馗完成《Street Fighter III: 3rd Strike》风格的瞬狱杀；林小月完成时停、飞刀与压路机演出。
 
-v0.1.2 适配 Steam build `26939223`，修复内置复盘（Recap）的淘汰判断、Windows 出牌停顿和屠馗演出启动失败。
+v0.1.5 适配 Steam build `27809384` 与 MOD Manager `1.1.1`，更新战斗接口和独立计算器，并加入屠馗「仙府上将」外观支持。
 
 ## 触发条件
 
 - **屠馗 · 瞬狱杀**：在击杀并淘汰对手的同一回合，实际打出过「百杀破境掌」或「逍遥无影拳」。最后一击可以来自该回合的另一张牌、追击或回合结束效果。背后和背景显示红色书法「鸭」。
 - **林小月 · 时停压路机**：同一回合中，先前已完整打出的一张牌实际攻击至少两次，并在这一次出牌中清除对手至少一层「护体」；之后「万法归灵剑」的直接攻击击杀并淘汰对手。猫影追加攻击计入攻击次数。
 
-淘汰指对手不是心魔，并且因本次战败降至零或负命元。仅击败本轮但对手仍有命元时不会触发。普通回放、内置复盘和未结算练习输入都需要满足对应的出牌与淘汰条件。
+淘汰指对手不是心魔，并且因本次战败降至零或负命元。仅击败本轮但对手仍有命元时不会触发。普通回放、内置复盘和未结算练习输入都需要满足对应的出牌与淘汰条件。已结算记录还必须与当前游戏计算出的胜者、生命差、回合数和随机消耗一致；旧版本记录不再吻合时保留普通播放。
 
 两套演出替换符合条件的整个回合动画，保留原战场、左右站位、原生伤害计算和伤害飘字。林小月先前的攻击对应飞刀命中，万法归灵剑对应压路机落地。结束姿势及压路机保持到离开、跳过或重新播放该场战斗。
 
-支持屠馗两套服装及其换色、林小月三套服装及其换色，共九种外观。人物与表情仅使用游戏自带贴图；林小月没有另绘喊叫面部。音量跟随游戏音效设置。新增外观需要另行检查骨骼与动作映射。
+本版核对现有服装、换色和新增屠馗资源，共十种战斗外观绑定。人物与表情仅使用游戏自带贴图；林小月没有另绘喊叫面部。音量跟随游戏音效设置。新增或修改外观时，构建会要求重新检查骨骼与动作映射。
 
-## v0.1.2 更新
+## v0.1.5 更新
 
-- 根据当前游戏原始程序集重新生成战斗计算器。已结算 Recap 输入可能保留战前命元，MOD 校验记录的战斗结果后，使用游戏原生扣除规则判断最终命元。
-- 保留游戏原本的出牌结果任务，只在效果执行前等待演出时间点，消除 Windows 缺失泛型 AOT 代码造成的第一张牌停顿。原生伤害、出牌结果与被动效果顺序保持不变。
-- 屠馗膝部调整使用 Windows 已保留的原生时间线，避免调用被裁剪的 Spine 设置方法。20 个姿势的骨骼与世界网格对照完全一致；动作、表情和声音沿用 v0.1.1。
-- 构建与打包必须通过同版本 Windows 原生 API 静态检查。缺失方法、字段、类型或泛型实例会在执行演出前被发现；游戏更新后必须准备匹配的检查输入。
+- 在 [Airexplosion 的兼容性贡献](https://github.com/sharpobject/yxp-defeat-finishers/pull/3) 基础上，适配新的出牌上下文、攻击目标、格挡入口和演出延迟。
+- 更新独立战斗计算：正确初始化卡牌格位和上下文，保留当前增益管理、临时牌恢复与招式词缀规则，按实际减少量记录护体消耗，并继续拒绝缺失的随机结果。
+- 屠馗「仙府上将」演出前段使用原生骨骼和贴图编排动作；结束采用完整的原生背身姿势，并保留轻微呼吸变化。切入肖像由该外观的原生战斗网格绘制，原有两行肖像像素保持不变。
+- 另外十份嵌入素材与 v0.1.4 相同，包括两套声音和已修复的火焰。两套演出的总时长、触发规则和伤害时间点保持不变。
+- 公开本版作者编写的计算器生成器，并检查生成源码的完整文件集合，防止游戏更新后继续编译已经删除的类型。
 
 ## 安装
 
-1. 安装与当前游戏版本相容的 Airexplosion MOD 加载器／管理器。
+1. 安装与当前游戏版本相容的 Airexplosion MOD Manager；本版面向 `1.1.1`。
 2. 从本项目的 Releases 下载 MOD ZIP，在管理器中导入并启用。
 3. 完成正在进行的对局后，完整退出并重新启动游戏。
 
@@ -32,28 +33,32 @@ v0.1.2 适配 Steam build `26939223`，修复内置复盘（Recap）的淘汰判
 
 ## 验证
 
-当前插件 SHA-256：`30b06f86a170224ec83a0e971081b307f1ca950608dc45666a2f4a3aa8a02912`。静态检查通过，错误数为零；检查器也正确拒绝旧版两个实际缺失的原生 API、过期输入摘要和错误重载。全部九种外观绑定、最终直接引用、运行时反射禁用规则和官方 SDK checker 均已通过。
+当前游戏配置上的独立计算器通过 84 项检查，覆盖两种触发条件、护体与追加攻击、复活、命元保留、练习与复盘输入、随机结果不足、记录不一致以及输入数据不被修改。公开的三项 Python 准备测试也通过，包含删除旧类型后不再将其送入编译器的回归检查。
 
-同一 DLL 使用官方 Windows 加载器 v1.0.1 附带的原始 SDK，在实际 Windows IL2CPP 客户端（macOS 上的 Whisky Wine）通过三项检查：
+最终 v0.1.5 DLL 为 5,923,840 字节，SHA-256 `1b0955b6f763cf42e7de159dbd35a29de51d70cbcae51d02202122b63a26e40c`。Windows 原生 API、直接引用和运行时反射禁用检查全部通过；SDK checker 为 0 错误、1,264 警告。干净源码归档重建的 DLL 字节完全相同，十一项编译后素材工厂也逐字节匹配已核对的 PNG/WAV。
 
-- 屠馗回放：完整 6.8 秒演出与原生伤害／命元结算。
-- 林小月回放：完整 11.1 秒演出；飞刀阶段清除护体并造成伤害，压路机阶段完成致命伤害。
-- 原始内置 Recap 战斗及上下文：完整 11.1 秒演出与正确淘汰结果，输入未转换为战绩回放。
+发布 ZIP 为 4,796,664 字节，SHA-256 `0fb11ebd5ebfaf1e983e21461e4065211ea7af6367bec9e80145af13c5cfd7b7`，只含 manifest 和插件 DLL。
 
-三次运行均通过结束保持、重播清理和状态栏恢复；测试进程正常退出，并保留正在运行的游戏。两套回放均已取得 Windows 画面；本次未新增声音录制或听音验证。
+同一 DLL 在 Steam build `27809384` 的实际 Windows IL2CPP 游戏中，使用 macOS Whisky Wine 和 Manager `1.1.1` 运行时通过四项离线测试：屠馗回放、林小月回放、原生复盘，以及仅替换外观的仙府上将测试。完整演出、飞刀／压路机的实际命中时机、结束保持、重播清理、状态栏恢复和 SDK 停用均通过。测试进程全部退出；四项最终验收运行保留了玩家游戏。
+
+已检查原生画面，取样覆盖屠馗热血、林小月睡衣和新增屠馗外观，不代表十种外观都逐一播放。新增外观使用合成外观覆盖：当前原生 catalog 缺少它的 HUD 头像，演出切入肖像与身体正常显示。本次运行是在 Wine 下执行 Windows 游戏，未覆盖 Windows 系统宿主、账号登录或管理器安装界面。音频输出静音；检查了加载、播放时钟及原始字节，没有新增听感验收。
 
 ## 开发与素材
 
-构建所需的专有游戏输入与素材不在源码仓库中，详见 [构建说明](BUILDING.md)。素材出处及制作说明见 [致谢](CREDITS.md)。公开仓库不包含私人回放、账号数据或测试日志。
+作者编写的计算器生成器位于 `tools/calculator`。构建仍需要合法游戏副本提取的原始程序集、当前配置、共享 oracle 工具依赖和经核对的十一份素材；这些输入不随源码分发。详见 [构建说明](BUILDING.md) 和 [致谢](CREDITS.md)。公开仓库不包含私人回放、账号数据或测试日志。
 
 ## English
 
-Two elimination cinematics for Airexplosion's Yi Xian Pai mod loader. Tu Kui performs a Third Strike–inspired Raging Demon; Lin Xiaoyue performs a time-stop, knives and steamroller sequence. Both replace the entire qualifying turn, retain the actual stage, supported equipped costume and native damage text, and hold the ending until the battle is left, skipped or replayed.
+Two elimination cinematics for Airexplosion's Yi Xian Pai mod loader. Tu Kui performs a Third Strike–inspired Raging Demon; Lin Xiaoyue performs a time-stop, knives and steamroller sequence. Both replace the entire qualifying turn, retain the stage, equipped costume and native damage text, and hold the ending until the battle is left, skipped or replayed.
 
-Tu Kui must actually play Realm-Killing Palms or Carefree Shadowless Fist during the eliminating turn. Lin Xiaoyue needs an earlier completed card activation in the same turn to make at least two attacks **and** clear Guard Up, followed by Dharma Spirit Sword's direct killing attack. The defeated opponent must not be an inner demon and must lose their remaining Destiny. Extra Cat Shadow attacks count. Both characters use only the game's original costume and facial textures.
+Tu Kui must actually play Realm-Killing Palms or Carefree Shadowless Fist during the eliminating turn. Lin Xiaoyue needs an earlier completed card activation in the same turn to make at least two attacks **and** clear Guard Up, followed by Dharma Spirit Sword's direct killing attack. Extra Cat Shadow attacks count. The defeated opponent must not be an inner demon and must lose their remaining Destiny. Completed records must also match the current calculation; stale results retain ordinary playback.
 
-Version 0.1.2 targets Steam build `26939223`. It fixes built-in Recap elimination detection, keeps the native card-result task to avoid a missing Windows AOT specialization, and uses a preserved native IK timeline for Tu Kui without changing any of the 20 poses. Builds and packaging require a static API audit against the matching Windows player; the final DLL passes, and the checker rejects both known-broken versions plus stale-input and wrong-overload controls.
+Version 0.1.5 targets Steam build `27809384` and MOD Manager `1.1.1`. It incorporates [Airexplosion's compatibility contribution](https://github.com/sharpobject/yxp-defeat-finishers/pull/3), updates the detached calculator, and provides ten costume/recolor bindings. Tu Kui's new 仙府上将 costume uses the native rig and textures for its front-facing choreography and a complete native rear pose with subtle breathing at the ending. Its portrait row is rendered from the native battle mesh; the previous two rows are unchanged. The other ten media files, including both audio tracks and the repaired flame, are identical to v0.1.4. Characters and faces use only original game textures.
 
-The exact DLL above passed Tu Kui’s 6.8-second replay, Lin’s 11.1-second replay, and an unchanged built-in Recap battle/context in the actual Windows IL2CPP player under Whisky Wine, using the SDK DLLs bundled with the official Windows loader v1.0.1. Native damage/Destiny results, held endings, replay cleanup and status-bar restoration passed; all private test processes exited normally and active play was preserved. Both replay runs captured Windows frames. Audio was not newly recorded or reviewed.
+The detached calculator passes 84 checks and all three public preparation tests pass. The final DLL passes Windows native API, direct-reference and no-runtime-reflection audits; the SDK checker reports 0 errors and 1,264 warnings. A clean source-archive rebuild produces the same DLL, and all eleven compiled media factories match the reviewed PNG/WAV bytes.
 
-Import the release ZIP through the mod manager, enable it, then restart after finishing any active game. Do not enable it alongside an integrated mod that already contains these finishers.
+DLL: 5,923,840 bytes, SHA-256 `1b0955b6f763cf42e7de159dbd35a29de51d70cbcae51d02202122b63a26e40c`. ZIP: 4,796,664 bytes, SHA-256 `0fb11ebd5ebfaf1e983e21461e4065211ea7af6367bec9e80145af13c5cfd7b7`.
+
+This exact DLL passed four offline runs in the actual Windows IL2CPP game under Whisky Wine with Manager 1.1.1: Tu Kui replay, Lin Xiaoyue replay, native Recap, and a synthetic Tu Kui skin2 appearance override. Complete movies, native knife/roller hit timing, held endings, replay cleanup, status restoration and SDK disable passed. All accepted test processes exited and preserved active player games. Native frames were reviewed for Tu Hot Blood, Lin Hood and the new Tu appearance; this is not a playback test of every appearance. The stock catalog lacks the synthetic skin2 HUD avatar, while its cinematic portrait and body work. These tests do not cover a Windows OS host, account login or the manager installer UI. Output was muted; audio loading, clocks and exact bytes were checked, without a new listening test.
+
+Import the release ZIP through the mod manager, enable it, then restart after finishing any active game. Do not enable it alongside an integrated mod that already contains these finishers. See [BUILDING.md](BUILDING.md) for the public generator and required external inputs.

@@ -152,6 +152,7 @@ internal static partial class DefeatFinisherVisualsPayload
         internal Bone rightHand, leftHand;
         internal Slot rightHandSlot, leftHandSlot;
         internal Attachment openRightHand, openLeftHand, closedRightHand, closedLeftHand;
+        internal Attachment curledRightHand, curledLeftHand, curledRightUnderHand, curledLeftUnderHand;
         internal Attachment[] profileParts, archParts;
         internal Spine.Animation[] linMotion;
         internal Spine.Animation sideView;
@@ -170,7 +171,7 @@ internal static partial class DefeatFinisherVisualsPayload
             originalColor = new Color(skeleton.R, skeleton.G, skeleton.B, skeleton.A);
             position = actor.transform.position;
             unit = Mathf.Abs(actor.skeletonAnimation.transform.lossyScale.y);
-            idle = skeleton.Data.Animations.Items[kind == 1 ? 33 : actor.skinNumber == 2 ? 31 : 30];
+            idle = skeleton.Data.Animations.Items[kind == 1 ? (actor.skinNumber == 2 ? 34 : 33) : actor.skinNumber == 2 ? 31 : 30];
             // Keep the native AnimationState and TrackEntry intact. Only this
             // operation applies poses; normal tracks resume when it ends.
             actor.skeletonAnimation.enabled = false;
@@ -181,7 +182,8 @@ internal static partial class DefeatFinisherVisualsPayload
             // preparation. Recolors have their own binary and view clip order.
             if (kind == 1)
             {
-                if (actor.skinNumber < 0 || actor.skinNumber > 1 || actor.skinColor < 0 || actor.skinColor > 1)
+                if (actor.skinNumber < 0 || actor.skinNumber > 2 || actor.skinColor < 0 ||
+                    actor.skinColor > (actor.skinNumber == 2 ? 0 : 1))
                     throw new InvalidOperationException("Unauthored Tu Kui finisher costume.");
                 tuPose = new TuAuthoredPoses(this);
                 return;
@@ -211,6 +213,19 @@ internal static partial class DefeatFinisherVisualsPayload
             Pose(skin == 2 ? 20 : 21, skin == 2 ? 0.5f : 0.6f);
             openRightHand = rightHandSlot.Attachment; openLeftHand = leftHandSlot.Attachment;
             if (skin == 1) { Pose(38, 0f); openLeftHand = leftHandSlot.Attachment; }
+            // Original native grip layers for Base/Snow; original curled paws for Hood.
+            Pose(skin == 2 ? 5 : 1, 0.4f);
+            curledRightHand = rightHandSlot.Attachment; curledLeftHand = leftHandSlot.Attachment;
+            if (skin == 0)
+            {
+                curledRightUnderHand = skeleton.Slots.Items[3].Attachment;
+                curledLeftUnderHand = skeleton.Slots.Items[4].Attachment;
+            }
+            else if (skin == 1)
+            {
+                curledRightUnderHand = skeleton.Slots.Items[28].Attachment;
+                curledLeftUnderHand = skeleton.Slots.Items[4].Attachment;
+            }
             PoseAnimation(sideView, 0.04f);
             archParts = LinAuthoredPoses.CaptureArch(skeleton, skin);
             // The native zero frame supplies the three-quarter head. Keep its
@@ -253,14 +268,29 @@ internal static partial class DefeatFinisherVisualsPayload
             if (arch) LinAuthoredPoses.ApplyArch(skeleton, actor.skinNumber, archParts);
             OpenHands();
             if (!open) { rightHandSlot.Attachment = closedRightHand; leftHandSlot.Attachment = closedLeftHand; }
+            if (index == 8 || (index == 7 && progress >= 0.4f))
+            {
+                rightHandSlot.Attachment = curledRightHand;
+                leftHandSlot.Attachment = curledLeftHand;
+                if (actor.skinNumber == 0)
+                {
+                    skeleton.Slots.Items[3].Attachment = curledRightUnderHand;
+                    skeleton.Slots.Items[4].Attachment = curledLeftUnderHand;
+                }
+                else if (actor.skinNumber == 1)
+                {
+                    skeleton.Slots.Items[28].Attachment = curledRightUnderHand;
+                    skeleton.Slots.Items[4].Attachment = curledLeftUnderHand;
+                }
+            }
             LinAuthoredPoses.ApplyOrder(skeleton, actor.skinNumber, actor.skinColor, arch);
         }
         internal void PoseStop(float time)
         {
-            if (time < 0.3f) LinClip(1, time / 0.3f, true);
+            if (time < 0.3f) LinClip(1, time / 0.3f, false);
             else if (time < LinKnifeReadyOne - 0.22f)
-                LinClip(9, (time - 0.3f) / (LinKnifeReadyOne - 0.52f), true);
-            else LinClip(2, (time - LinKnifeReadyOne + 0.22f) / 0.22f, true);
+                LinClip(9, (time - 0.3f) / (LinKnifeReadyOne - 0.52f), false);
+            else LinClip(2, (time - LinKnifeReadyOne + 0.22f) / 0.22f, false);
         }
         internal void PoseKnives(float phase, bool second)
         {
@@ -560,7 +590,7 @@ internal static partial class DefeatFinisherVisualsPayload
             sound.playOnAwake = false; sound.spatialBlend = 0f;
             sound.volume = Mathf.Clamp01(SettingsManager.settings.seVolume / 100f);
             portraitTexture = Texture(kind == 1 ? "tu-portrait-strip.png" : "lin-portrait-strip.png", false);
-            int portraitRows = kind == 1 ? 2 : 3;
+            int portraitRows = 3;
             portraitSprite = Sprite.Create(portraitTexture,
                 new Rect(0f, (portraitRows - 1 - attacker.actor.skinNumber) * 256f, 768f, 256f),
                 new Vector2(0.5f, 0.5f), 100f);
@@ -904,8 +934,17 @@ internal static partial class DefeatFinisherVisualsPayload
             {
                 attacker.PoseBack();
                 float breath = (1f - Mathf.Cos(elapsed * (Mathf.PI * 2f / 2.8f))) * 0.5f;
-                attacker.skeleton.Bones.Items[3].X += 0.018f * breath;
-                attacker.skeleton.Bones.Items[3].Rotation += 0.35f * breath;
+                if (attacker.actor.skinNumber == 2)
+                {
+                    Bone root = attacker.skeleton.Bones.Items[0];
+                    root.ScaleY = 1f + 0.003f * breath;
+                    root.Y = 0.48432308f * root.ScaleY;
+                }
+                else
+                {
+                    attacker.skeleton.Bones.Items[3].X += 0.018f * breath;
+                    attacker.skeleton.Bones.Items[3].Rotation += 0.35f * breath;
+                }
             }
             else attacker.PoseBreathing(((LinDuration - LinTriumphStart + elapsed) % 0.9f) / 0.9f);
             attacker.Draw();

@@ -34,6 +34,8 @@ RIGS = (
      "15d1e6e2681076dfbea1650bdd21a18854cf5256eaadd93a0a1ca793a2287233"),
     ("Character_Battle_4000002_1_1", "屠馗热血化气战斗-焕彩1.skel",
      "a7f0e39560fc8615a2b9400d9625c6043a4119c59307065ba6b469d803a1c1ee"),
+    ("Character_Battle_4000002_2", "402-2屠馗仙府上将战斗动画.skel",
+     "d76a563481ff0364febf7b82bf05f3880967bf83bbe4fd53a5edffa2c9deb0ea"),
 )
 
 
@@ -175,6 +177,16 @@ def validate_finisher_rigs(catalog_path: Path, bundle_directory: Path) -> list[d
         actual = hashlib.sha256(raw).hexdigest()
         if raw_asset.m_Name != text_asset_name or actual != expected:
             raise ValueError("Finisher rig changed; inspect and reauthor its numbered clips/bones before install: " + key)
+        if key == "Character_Battle_4000002_2":
+            # Its held rear uses the complete native rear illustration, not the
+            # incomplete separate BackSideView attachments. Keep its reviewed
+            # atlas rectangle and texture dimensions bound to the native mesh.
+            if len(data["atlasAssets"]) != 1:
+                raise ValueError("Tu General rear requires its single authored atlas")
+            atlas = local(data["atlasAssets"][0]).read_typetree()
+            atlas_bytes = local(atlas["atlasFile"]).read().m_Script.encode("utf-8", "surrogateescape")
+            if hashlib.sha256(atlas_bytes).hexdigest() != "9190313a9e2423fe9ac4b0af9f5444d77909771e1e249d0e9ff7e80ba501c218":
+                raise ValueError("Tu General rear atlas rectangle changed; reauthor its mesh")
         result.append({"prefab": key, "bundle": str(path), "text_asset": text_asset_name,
                        "path_id": text_asset.path_id, "sha256": actual, "size": len(raw)})
     return result

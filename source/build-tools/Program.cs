@@ -32,11 +32,18 @@ static class Program
             nativeResolver.AddSearchDirectory(Path.GetDirectoryName(args[1]));
             nativeResolver.AddSearchDirectory(Path.Combine(Path.GetDirectoryName(args[1]), "managed"));
             using var module = ModuleDefinition.ReadModule(args[1], new ReaderParameters { AssemblyResolver = nativeResolver });
+            // Only the compiler sees the publicized copy. Fail before compilation
+            // if the game no longer passes the same context through these hooks.
+            var context = module.Types.Single(t => t.FullName == "CardExecutionContext");
+            if (context.IsValueType || context.IsInterface) throw new InvalidDataException("Expected a card context reference type");
+            context.Attributes = (context.Attributes & ~TypeAttributes.VisibilityMask) | TypeAttributes.Public;
             var changes = new List<string>();
             foreach (var spec in new[] {
                 ("BattleExecuter", "m_CurrentHuiHeCount", "System.Int32"),
                 ("BattleCharacterUI", "m_StatusBar", "UnityEngine.RectTransform"),
                 ("BattleCharacter", "m_IsDead", "System.Boolean"),
+                ("CardExecutionContext", "src", "BattleCharacter"),
+                ("CardExecutionContext", "dst", "BattleCharacter"),
             })
             {
                 var field = module.Types.Single(t => t.FullName == spec.Item1).Fields.Single(f => f.Name == spec.Item2);
@@ -44,8 +51,28 @@ static class Program
                 changes.Add(field.FullName);
                 field.Attributes = (field.Attributes & ~FieldAttributes.FieldAccessMask) | FieldAttributes.Public;
             }
+            var exposed = new List<string>();
+            void RequireMethod(string owner, string name, string result, bool expose, params string[] parameters)
+            {
+                var method = module.Types.Single(t => t.FullName == owner).Methods
+                    .Single(m => m.Name == name && m.Parameters.Count == parameters.Length);
+                if (method.IsStatic || method.HasGenericParameters || method.ReturnType.FullName != result ||
+                    !method.Parameters.Select(p => p.ParameterType.FullName).SequenceEqual(parameters))
+                    throw new InvalidDataException("Native method declaration changed: " + method.FullName);
+                if (!expose) return;
+                exposed.Add(method.FullName);
+                method.Attributes = (method.Attributes & ~MethodAttributes.MemberAccessMask) | MethodAttributes.Public;
+            }
+            const string task = "Cysharp.Threading.Tasks.UniTask";
+            RequireMethod("CardActionBase", "Execute", task + "`1<CardActionExecuteResult>", false, context.FullName);
+            RequireMethod("CardActionBase", "ExecuteEffect", task, true, context.FullName);
+            RequireMethod("BattleCharacter", "Attack", task, false, context.FullName,
+                "System.Collections.Generic.List`1<System.Int32>", "System.String", "System.Boolean", "BattleCharacter");
+            RequireMethod("BattleCharacter", "CalculateAttack", "System.Void", true, context.FullName, "BattleCharacter", "System.Int32");
+            RequireMethod("BattleCharacter", "BeginBlock", "System.Void", false);
+            RequireMethod("BattleCharacter", "EndBlock", "System.Void", false);
             module.Write(args[2]);
-            Save(args[3], new { scope = "Compile-only reference; never package or install this DLL", input = Hash(args[1]), output = Hash(args[2]), fields = changes });
+            Save(args[3], new { scope = "Compile-only reference; never package or install this DLL", input = Hash(args[1]), output = Hash(args[2]), type = context.FullName, fields = changes, methods = exposed });
             return;
         }
         if (args[0] != "audit") throw new ArgumentException("Expected reference or audit");

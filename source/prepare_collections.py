@@ -54,16 +54,27 @@ def transform(filename: str, text: str) -> str:
     elif filename == "BattleExecuter.cs":
         text = block(text, "if (isJudge || context.isTowerMultiMode || context.isTA50Mode)", "")
     elif filename == "Card_339.cs":
-        start = text.index("battleDeckIdList.ForEach(delegate (int card)")
-        end = text.index("            });", start) + len("            });")
-        text = text[:start] + """for (int cardIndex = 0; cardIndex < battleDeckIdList.Count; cardIndex++)
+        # Keep the classifier selected by the detached game code. Since the
+        # context refactor it is a static helper, not a method on the actor.
+        pattern = (r"battleDeckIdList\.ForEach\(delegate\s*\(int card\)\s*\{\s*"
+                   r"if \((src|BattleCardClassification)\.IsPuTongGongJi\(card\)\)\s*"
+                   r"\{\s*attackCount\+\+;\s*\}\s*\}\);")
+        text, count = re.subn(pattern, r"""for (int cardIndex = 0; cardIndex < battleDeckIdList.Count; cardIndex++)
             {
-                if (src.IsPuTongGongJi(battleDeckIdList[cardIndex])) attackCount++;
-            }""" + text[end:]
+                if (\1.IsPuTongGongJi(battleDeckIdList[cardIndex])) attackCount++;
+            }""", text)
+        if count != 1: raise ValueError("Carefree attack-count callback changed.")
     elif filename == "CardActionBase.cs":
         text = once(text, "        protected CardFXConfig m_CardFXConfig;\n", "")
         text = block(text, "private set\n", "private set { m_CardConfig = value; }")
         text = block(text, "if (!BattleCharacter.IsAnimationFXEmpty(m_CardFXConfig.animFX))", "")
+        if "ExecuteEffect(CardExecutionContext " in text:
+            # The new implementation delegates classification and no longer
+            # contains the legacy arrays or LINQ callbacks below.
+            if ("BattleCardClassification." not in text or "using System.Linq;" in text or
+                    re.search(r"\.(?:Any|ForEach)\(|yunjiandianxing|new int\[\d+\][^;]*\.Contains\(", text)):
+                raise ValueError("Unexpected context-based card classification.")
+            return text
         # Only integer literals and already-evaluated local variables occur in
         # these seven arrays, so direct comparisons preserve evaluation order.
         pattern = r"new int\[\d+\]\s*\{\s*([\d,\s]+)\}\s*\.Contains\((id|value|num)\)"

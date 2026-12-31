@@ -26,14 +26,17 @@ namespace YxpDefeatFinishers
             hooks.Prefix("BattleExecuter", "Execute", 3, Execute);
             hooks.Postfix("BattleExecuter", "SetVisible", 1, Visible);
             hooks.Prefix("BattleCharacter", "OnTurnStarted", 0, TurnStarted);
-            hooks.Prefix("CardActionBase", "Execute", 2, Card);
-            hooks.Prefix("CardActionBase", "ExecuteEffect", 3, Effect);
-            hooks.Prefix("BattleCharacter", "Attack", 4, Attack);
+            hooks.Prefix("CardActionBase", "Execute", 1, Card);
+            hooks.Prefix("CardActionBase", "ExecuteEffect", 1, Effect);
+            hooks.Prefix("BattleCharacter", "Attack", 5, Attack);
             hooks.Postfix("BattleExecuter", "ResurrectionCheckAsync", 1, Resurrected);
             hooks.Prefix("BattleCharacter", "MoveTo", 3, CompleteMovement);
             hooks.Prefix("BattleCharacter", "Return", 0, CompleteMovement);
             hooks.Prefix("BattleCharacter", "Cast", 4, Cast);
-            hooks.Prefix("CharacterBattleAnimator", "PlayAnimation", 3, Animation);
+            // Both PlayAnimation overloads have arity three. Suppress the
+            // winner's block poses at their unique callers, as for Cast.
+            hooks.Prefix("BattleCharacter", "BeginBlock", 0, BlockPose);
+            hooks.Prefix("BattleCharacter", "EndBlock", 0, BlockPose);
             hooks.Prefix("CharacterBattleAnimator", "AddAnimation", 3, AddAnimation);
             hooks.Prefix("CharacterBattleAnimator", "WaitForEvent", 2, AnimationWait);
             hooks.Prefix("CharacterBattleAnimator", "WaitForEnd", 1, AnimationWait);
@@ -126,10 +129,12 @@ namespace YxpDefeatFinishers
 
         private bool Card(HookContext hook)
         {
-            var source = (BattleCharacter)hook.Args[0];
+            var context = (CardExecutionContext)hook.Args[0];
+            if (context == null) return true;
+            var source = context.src;
             Session session = Playing(source);
             if (session == null) return true;
-            var target = (BattleCharacter)hook.Args[1];
+            var target = context.dst;
             var action = (CardActionBase)hook.Instance;
             int number = ++session.CardInTurn;
             int count = session.Selected.CardOrdinal - session.Selected.StartCardOrdinal + 1;
@@ -146,12 +151,15 @@ namespace YxpDefeatFinishers
 
         private bool Effect(HookContext hook)
         {
-            var source = (BattleCharacter)hook.Args[0];
+            var context = (CardExecutionContext)hook.Args[0];
+            if (context == null) return true;
+            var source = context.src;
             Session session = Playing(source);
             if (session == null || session.CallingEffect || source != session.Source || session.CardInTurn == 0) return true;
             bool last = session.CardInTurn == session.Selected.CardOrdinal - session.Selected.StartCardOrdinal + 1;
-            var operation = new EffectOperation(session, (CardActionBase)hook.Instance, source,
-                (BattleCharacter)hook.Args[1], (bool)hook.Args[2], last);
+            // The native method creates the effect's child context itself.
+            // Keep the original parent, including temporary and copied cards.
+            var operation = new EffectOperation(session, (CardActionBase)hook.Instance, context, last);
             hook.Skip(operation.Start());
             return false;
         }
@@ -161,7 +169,11 @@ namespace YxpDefeatFinishers
             var source = (BattleCharacter)hook.Instance;
             Session session = Playing(source);
             if (session == null) return true;
-            var operation = new AttackOperation(session, source, (BattleCharacter)hook.Args[0], (List<int>)hook.Args[1]);
+            var context = (CardExecutionContext)hook.Args[0];
+            if (context == null) return true;
+            // The scalar overload forwards here. Respect explicitly redirected hits.
+            var target = (BattleCharacter)hook.Args[4] ?? context.dst;
+            var operation = new AttackOperation(session, source, context, target, (List<int>)hook.Args[1]);
             hook.Skip(operation.Start());
             return false;
         }
@@ -198,11 +210,11 @@ namespace YxpDefeatFinishers
             if (session == null || session.Source != hook.Instance) return true;
             hook.Skip(session.SourceTrack); return false;
         }
-        private bool Animation(HookContext hook)
+        private bool BlockPose(HookContext hook)
         {
-            Session session = ForAnimator((CharacterBattleAnimator)hook.Instance);
-            if (session == null || session.SourceAnimator != hook.Instance) return true;
-            hook.Skip(session.SourceTrack); return false;
+            Session session = Playing((BattleCharacter)hook.Instance);
+            if (session == null || session.Source != hook.Instance) return true;
+            hook.Skip(null); return false;
         }
         private bool AddAnimation(HookContext hook)
         {
@@ -224,7 +236,9 @@ namespace YxpDefeatFinishers
         private bool BlockSucceeded(HookContext hook)
         {
             var character = (BattleCharacter)hook.Instance;
-            if (Playing(character) == null) return true;
+            Session session = Playing(character);
+            if (session == null) return true;
+            if (character == session.Source) { hook.Skip(null); return false; }
             if (!character.m_IsDead)
             {
                 character.battleExecuter.PlaySound("game_击中护盾");
@@ -237,7 +251,9 @@ namespace YxpDefeatFinishers
         private bool BlockFailed(HookContext hook)
         {
             var character = (BattleCharacter)hook.Instance;
-            if (Playing(character) == null) return true;
+            Session session = Playing(character);
+            if (session == null) return true;
+            if (character == session.Source) { hook.Skip(null); return false; }
             character.battleExecuter.PlaySound("game_击中（剑）");
             if (!character.m_IsDead)
             {
@@ -350,10 +366,17 @@ namespace YxpDefeatFinishers
                 // Read the result of CheckSiZhan without performing its buff
                 // writes. The original DeathCheck runs those writes once when
                 // this awaited resurrection wrapper returns.
-                bool leftStands = left.HasBuff(BuffType.SiZhanBuDao) || leftHp <= 0 && left.HasBuff(BuffType.SiZhanZhiZhi);
-                bool rightStands = right.HasBuff(BuffType.SiZhanBuDao) || rightHp <= 0 && right.HasBuff(BuffType.SiZhanZhiZhi);
+                bool leftStands = Stands(left);
+                bool rightStands = Stands(right);
                 if (leftStands && leftHp <= rightHp || rightStands && rightHp <= leftHp) return false;
                 return Target.battleTempData.hp <= 0;
+            }
+            private static bool Stands(BattleCharacter character)
+            {
+                // BattleBuffManager.Has tests membership, not the stored count.
+                var data = character.battleTempData;
+                return data.buffs.ContainsKey((int)BuffType.SiZhanBuDao) ||
+                    data.hp <= 0 && data.buffs.ContainsKey((int)BuffType.SiZhanZhiZhi);
             }
         }
 
@@ -384,11 +407,11 @@ namespace YxpDefeatFinishers
         {
             private readonly Session session;
             private readonly CardActionBase action;
-            private readonly BattleCharacter source, target;
-            private readonly bool isTempCard, last;
+            private readonly CardExecutionContext context;
+            private readonly bool last;
             private readonly UniTaskCompletionSource done = new UniTaskCompletionSource();
-            internal EffectOperation(Session session, CardActionBase action, BattleCharacter source, BattleCharacter target, bool isTempCard, bool last)
-            { this.session = session; this.action = action; this.source = source; this.target = target; this.isTempCard = isTempCard; this.last = last; }
+            internal EffectOperation(Session session, CardActionBase action, CardExecutionContext context, bool last)
+            { this.session = session; this.action = action; this.context = context; this.last = last; }
             internal UniTask Start() { session.Movie.BeforeCard(last, Run); return done.Task; }
             private void Run()
             {
@@ -397,7 +420,7 @@ namespace YxpDefeatFinishers
                     if (!session.CanCalculate()) { done.TrySetResult(); return; }
                     UniTask native;
                     session.CallingEffect = true;
-                    try { native = action.ExecuteEffect(source, target, isTempCard); }
+                    try { native = action.ExecuteEffect(context); }
                     finally { session.CallingEffect = false; }
                     new NativeCompletion(native, Complete, Fail);
                 }
@@ -411,13 +434,14 @@ namespace YxpDefeatFinishers
         {
             private readonly Session session;
             private readonly BattleCharacter source, target;
+            private readonly CardExecutionContext context;
             private readonly List<int> attacks;
             private readonly int count;
             private int index;
             private bool pumping, hitReady;
             private readonly UniTaskCompletionSource done = new UniTaskCompletionSource();
-            internal AttackOperation(Session session, BattleCharacter source, BattleCharacter target, List<int> attacks)
-            { this.session = session; this.source = source; this.target = target; this.attacks = attacks; count = attacks.Count; }
+            internal AttackOperation(Session session, BattleCharacter source, CardExecutionContext context, BattleCharacter target, List<int> attacks)
+            { this.session = session; this.source = source; this.context = context; this.target = target; this.attacks = attacks; count = attacks.Count; }
             internal UniTask Start()
             {
                 try { target.BeginBlock(); Pump(); }
@@ -444,7 +468,7 @@ namespace YxpDefeatFinishers
                         }
                         hitReady = false;
                         if (!session.CanCalculate()) break;
-                        source.CalculateAttack(target, attacks[0]);
+                        source.CalculateAttack(context, target, attacks[0]);
                         attacks.RemoveAt(0); index++;
                     }
                     target.EndBlock(); done.TrySetResult();
